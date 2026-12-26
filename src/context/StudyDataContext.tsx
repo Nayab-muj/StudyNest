@@ -10,6 +10,7 @@ import {
   query,
   serverTimestamp,
   updateDoc,
+  where,
   writeBatch,
 } from 'firebase/firestore';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
@@ -274,8 +275,24 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
     const ownerId = requireUid();
     const path = `users/${ownerId}/subjects/${id}`;
     try {
-      await deleteDoc(doc(db, 'users', ownerId, 'subjects', id));
+      const [ttSnap, taskSnap, noteSnap, examSnap] = await Promise.all([
+        getDocs(query(collection(db, 'users', ownerId, 'timetable'), where('subjectId', '==', id), limit(100))),
+        getDocs(query(collection(db, 'users', ownerId, 'tasks'), where('subjectId', '==', id), limit(100))),
+        getDocs(query(collection(db, 'users', ownerId, 'notes'), where('subjectId', '==', id), limit(100))),
+        getDocs(query(collection(db, 'users', ownerId, 'exams'), where('subjectId', '==', id), limit(100))),
+      ]);
+      const batch = writeBatch(db);
+      ttSnap.docs.forEach((d) => batch.delete(d.ref));
+      taskSnap.docs.forEach((d) => batch.update(d.ref, { subjectId: '', updatedAt: serverTimestamp() }));
+      noteSnap.docs.forEach((d) => batch.update(d.ref, { subjectId: '', updatedAt: serverTimestamp() }));
+      examSnap.docs.forEach((d) => batch.update(d.ref, { subjectId: '', updatedAt: serverTimestamp() }));
+      batch.delete(doc(db, 'users', ownerId, 'subjects', id));
+      await batch.commit();
       setSubjects((prev) => prev.filter((s) => s.id !== id));
+      setTimetable((prev) => prev.filter((t) => t.subjectId !== id));
+      setTasks((prev) => prev.map((t) => (t.subjectId === id ? { ...t, subjectId: '' } : t)));
+      setNotes((prev) => prev.map((n) => (n.subjectId === id ? { ...n, subjectId: '' } : n)));
+      setExams((prev) => prev.map((e) => (e.subjectId === id ? { ...e, subjectId: '' } : e)));
     } catch (err) {
       handleFirestoreError(err, OperationType.DELETE, path);
     }
@@ -392,11 +409,14 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
     if (record.status === 'present' || record.status === 'absent') {
       const sub = subjects.find((s) => s.id === record.subjectId);
       if (sub) {
-        batch.update(doc(db, 'users', ownerId, 'subjects', record.subjectId), {
-          totalClasses: Math.max(0, sub.totalClasses - 1),
-          attendedClasses: Math.max(0, sub.attendedClasses - (record.status === 'present' ? 1 : 0)),
-          updatedAt: serverTimestamp(),
-        });
+        const subjectUpdate: Record<string, unknown> = { updatedAt: serverTimestamp() };
+        if (sub.totalClasses > 0) {
+          subjectUpdate.totalClasses = increment(-1);
+        }
+        if (record.status === 'present' && sub.attendedClasses > 0) {
+          subjectUpdate.attendedClasses = increment(-1);
+        }
+        batch.update(doc(db, 'users', ownerId, 'subjects', record.subjectId), subjectUpdate);
       }
     }
     try {
@@ -706,15 +726,21 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
   const addFlashcardsBatch: StudyDataContextValue['addFlashcardsBatch'] = async (subjectId, cards) => {
     const ownerId = requireUid();
     const path = `users/${ownerId}/flashcards`;
+    const validCards = cards
+      .slice(0, 20)
+      .map((c) => ({ front: c.front.trim().slice(0, 500), back: c.back.trim().slice(0, 1500) }))
+      .filter((c) => c.front.length > 0 && c.back.length > 0);
+    if (validCards.length === 0) return;
+
     const batch = writeBatch(db);
     const created: Flashcard[] = [];
-    for (const c of cards.slice(0, 20)) {
+    for (const c of validCards) {
       const ref = doc(collection(db, 'users', ownerId, 'flashcards'));
       const payload = {
         ownerId,
         subjectId: (subjectId || '').slice(0, 128),
-        front: c.front.trim().slice(0, 500),
-        back: c.back.trim().slice(0, 1500),
+        front: c.front,
+        back: c.back,
         mastery: 'new' as const,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -821,6 +847,15 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
     const ownerId = requireUid();
     const path = `users/${ownerId}/aiConversations/${id}`;
     try {
+      const msgsRef = collection(db, 'users', ownerId, 'aiConversations', id, 'messages');
+      while (true) {
+        const snap = await getDocs(query(msgsRef, limit(400)));
+        if (snap.empty) break;
+        const msgBatch = writeBatch(db);
+        snap.docs.forEach((d) => msgBatch.delete(d.ref));
+        await msgBatch.commit();
+        if (snap.size < 400) break;
+      }
       await deleteDoc(doc(db, 'users', ownerId, 'aiConversations', id));
       setAiConversations((prev) => prev.filter((c) => c.id !== id));
     } catch (err) {
@@ -843,6 +878,7 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
   const saveMessage: StudyDataContextValue['saveMessage'] = async (convId, input) => {
     const ownerId = requireUid();
     const path = `users/${ownerId}/aiConversations/${convId}/messages`;
+    const msgRef = doc(collection(db, 'users', ownerId, 'aiConversations', convId, 'messages'));
     const payload = {
       ownerId,
       role: input.role,
@@ -851,12 +887,14 @@ export function StudyDataProvider({ children }: { children: ReactNode }) {
       style: (input.style || 'simple').slice(0, 32),
       createdAt: serverTimestamp(),
     };
+    const batch = writeBatch(db);
+    batch.set(msgRef, payload);
+    batch.update(doc(db, 'users', ownerId, 'aiConversations', convId), { updatedAt: serverTimestamp() });
     try {
-      const ref = await addDoc(collection(db, 'users', ownerId, 'aiConversations', convId, 'messages'), payload);
-      await updateDoc(doc(db, 'users', ownerId, 'aiConversations', convId), { updatedAt: serverTimestamp() });
-      return { id: ref.id, ...payload };
+      await batch.commit();
+      return { id: msgRef.id, ...payload };
     } catch (err) {
-      handleFirestoreError(err, OperationType.CREATE, path);
+      handleFirestoreError(err, OperationType.WRITE, path);
     }
   };
 

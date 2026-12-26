@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CalendarCheck, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useStudyData } from '../context/StudyDataContext';
@@ -13,7 +13,14 @@ export function AttendancePage() {
 
   const [targetInput, setTargetInput] = useState(profile?.attendanceTarget || 75);
   const [selectedDate, setSelectedDate] = useState(todayISO());
+  const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
   const target = profile?.attendanceTarget || 75;
+
+  useEffect(() => {
+    if (profile?.attendanceTarget) {
+      setTargetInput(profile.attendanceTarget);
+    }
+  }, [profile?.attendanceTarget]);
 
   const subjectMap = useMemo(() => new Map(subjects.map((s) => [s.id, s])), [subjects]);
 
@@ -191,8 +198,22 @@ export function AttendancePage() {
                         <td className="px-5 py-3 text-right">
                           <button
                             type="button"
-                            onClick={() => deleteAttendance(rec)}
-                            className="p-1 text-slate-400 hover:text-[#FF6B6B]"
+                            disabled={deletingIds.has(rec.id)}
+                            onClick={async () => {
+                              setDeletingIds((prev) => new Set(prev).add(rec.id));
+                              try {
+                                await deleteAttendance(rec);
+                              } catch (err) {
+                                showToast(err instanceof Error ? err.message : 'Failed to undo entry.', 'error');
+                              } finally {
+                                setDeletingIds((prev) => {
+                                  const next = new Set(prev);
+                                  next.delete(rec.id);
+                                  return next;
+                                });
+                              }
+                            }}
+                            className="p-1 text-slate-400 hover:text-[#FF6B6B] disabled:opacity-40"
                             aria-label="Undo attendance entry"
                           >
                             <Trash2 className="w-3.5 h-3.5" />

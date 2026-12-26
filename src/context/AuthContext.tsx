@@ -20,7 +20,7 @@ interface AuthContextValue {
   authReady: boolean;
   profileLoading: boolean;
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithEmail: (email: string, password: string) => Promise<boolean>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<void>;
   sendResetEmail: (email: string) => Promise<void>;
   resendVerification: () => Promise<void>;
@@ -145,7 +145,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
     if (cred.user.emailVerified) {
       await fetchProfile(cred.user);
+      return true;
     }
+    return false;
   }, [fetchProfile]);
 
   const signUpWithEmail = useCallback(async (name: string, email: string, password: string) => {

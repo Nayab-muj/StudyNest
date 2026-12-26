@@ -65,6 +65,20 @@ const QUICK_PROMPTS = [
   'Give me 5 exam-ready tips to revise a chapter in 1 hour',
 ];
 
+async function parseJsonResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    throw new Error(
+      res.ok
+        ? 'Received an unexpected non-JSON response from the server.'
+        : `Server error (${res.status}). Please try again.`,
+    );
+  }
+}
+
 async function readStudyFile(file: File): Promise<AttachedDoc> {
   const maxBytes = 6 * 1024 * 1024;
   if (file.size > maxBytes) {
@@ -252,14 +266,14 @@ export function AIPage() {
           sourceDocument: attachedDoc || undefined,
         }),
       });
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!res.ok) {
-        throw new Error(data.error || 'AI request failed.');
+        throw new Error(typeof data.error === 'string' ? data.error : 'AI request failed.');
       }
 
       const assistantMsg = await saveMessage(convId, {
         role: 'assistant',
-        content: data.reply,
+        content: typeof data.reply === 'string' ? data.reply : 'No response received.',
         isSourceBased: Boolean(data.isSourceBased),
         style,
       });
@@ -346,14 +360,14 @@ export function AIPage() {
           sourceDocument: kitDoc || undefined,
         }),
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || 'Failed to generate study kit.');
+      const json = await parseJsonResponse(res);
+      if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Failed to generate study kit.');
 
       setKitIsSourceBased(Boolean(json.isSourceBased));
-      if (kitMode === 'summary') setSummaryRes(json.data);
-      else if (kitMode === 'flashcards') setFlashcardRes(json.data);
-      else if (kitMode === 'quiz') setQuizRes(json.data);
-      else setNotesRes(json.data);
+      if (kitMode === 'summary') setSummaryRes(json.data as SummaryResult);
+      else if (kitMode === 'flashcards') setFlashcardRes(json.data as FlashcardDeckResult);
+      else if (kitMode === 'quiz') setQuizRes(json.data as QuizResult);
+      else setNotesRes(json.data as { title: string; markdown: string });
     } catch (err) {
       setKitError(err instanceof Error ? err.message : 'AI generation failed.');
     } finally {
@@ -604,9 +618,13 @@ export function AIPage() {
                           <div className="mt-3 pt-2 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
                             <button
                               type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(m.content);
-                                showToast('Copied response.', 'success');
+                              onClick={async () => {
+                                try {
+                                  await navigator.clipboard.writeText(m.content);
+                                  showToast('Copied response.', 'success');
+                                } catch {
+                                  showToast('Could not access clipboard.', 'error');
+                                }
                               }}
                               className="inline-flex items-center gap-1 hover:text-[#7C5CFF]"
                             >

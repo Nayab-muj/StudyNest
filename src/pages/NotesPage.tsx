@@ -55,8 +55,14 @@ export function NotesPage() {
   }, [notes, showArchived, filterSubject, search]);
 
   const activeNote = useMemo(() => notes.find((n) => n.id === selectedId) || null, [notes, selectedId]);
+  const activeNoteIdRef = useRef<string | null>(null);
 
   useEffect(() => {
+    activeNoteIdRef.current = activeNote?.id || null;
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
     if (!activeNote) return;
     setDraftTitle(activeNote.title);
     setDraftContent(activeNote.content);
@@ -65,13 +71,24 @@ export function NotesPage() {
     setSavingState('idle');
   }, [activeNote?.id]);
 
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current) {
+        window.clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+    };
+  }, []);
+
   const scheduleAutosave = (next: { title: string; content: string; tags: string; subjectId: string }) => {
     if (!activeNote) return;
+    const noteId = activeNote.id;
     setSavingState('saving');
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
     saveTimer.current = window.setTimeout(async () => {
+      saveTimer.current = null;
       try {
-        await updateNote(activeNote.id, {
+        await updateNote(noteId, {
           title: next.title || 'Untitled note',
           content: next.content,
           tags: next.tags
@@ -81,9 +98,13 @@ export function NotesPage() {
             .slice(0, 10),
           subjectId: next.subjectId,
         });
-        setSavingState('saved');
+        if (activeNoteIdRef.current === noteId) {
+          setSavingState('saved');
+        }
       } catch {
-        setSavingState('idle');
+        if (activeNoteIdRef.current === noteId) {
+          setSavingState('idle');
+        }
       }
     }, 1100);
   };

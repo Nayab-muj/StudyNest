@@ -47,9 +47,13 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await signInWithEmail(email, password);
-        showToast('Signed in successfully.', 'success');
-        navigate('/app');
+        const verified = await signInWithEmail(email, password);
+        if (verified) {
+          showToast('Signed in successfully.', 'success');
+          navigate('/app');
+        } else {
+          setInfoMsg('Please verify your email address to access your workspace.');
+        }
       } else if (mode === 'signup') {
         await signUpWithEmail(name, email, password);
         setInfoMsg('Account created! Please check your inbox to verify your email address before continuing.');

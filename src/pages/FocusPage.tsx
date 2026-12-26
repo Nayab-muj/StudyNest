@@ -30,6 +30,15 @@ export function FocusPage() {
   const [subjectId, setSubjectId] = useState(subjects[0]?.id || '');
   const [sessionNote, setSessionNote] = useState('');
   const endRef = useRef<number | null>(null);
+  const didInitSubject = useRef(subjects.length > 0);
+  const completedRef = useRef(false);
+
+  useEffect(() => {
+    if (!didInitSubject.current && subjects.length > 0) {
+      setSubjectId(subjects[0].id);
+      didInitSubject.current = true;
+    }
+  }, [subjects]);
 
   const totalSeconds = (isCustom ? Math.max(1, customMins) : preset.mins) * 60;
   const dailyGoal = profile?.dailyStudyGoalMins || 120;
@@ -53,34 +62,35 @@ export function FocusPage() {
       if (endRef.current) window.clearInterval(endRef.current);
       return;
     }
+    completedRef.current = false;
     endRef.current = window.setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          if (!preset.isBreak || isCustom) {
-            const mins = isCustom ? customMins : preset.mins;
-            const sub = subjects.find((s) => s.id === subjectId);
-            logFocusSession({
-              subjectId: sub?.id || '',
-              subjectName: sub?.name || 'General',
-              mode: isCustom ? 'custom' : preset.mode,
-              durationMins: mins,
-              note: sessionNote,
-            })
-              .then(() => showToast(`Logged ${mins} min focus session!`, 'success'))
-              .catch(() => {});
-          } else {
-            showToast('Break complete — ready to focus again!', 'info');
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => {
       if (endRef.current) window.clearInterval(endRef.current);
     };
-  }, [running, preset, isCustom, customMins, subjectId, subjects, sessionNote, logFocusSession, showToast]);
+  }, [running]);
+
+  useEffect(() => {
+    if (!running || secondsLeft !== 0 || completedRef.current) return;
+    completedRef.current = true;
+    setRunning(false);
+    if (!preset.isBreak || isCustom) {
+      const mins = isCustom ? customMins : preset.mins;
+      const sub = subjects.find((s) => s.id === subjectId);
+      logFocusSession({
+        subjectId: sub?.id || '',
+        subjectName: sub?.name || 'General',
+        mode: isCustom ? 'custom' : preset.mode,
+        durationMins: mins,
+        note: sessionNote,
+      })
+        .then(() => showToast(`Logged ${mins} min focus session!`, 'success'))
+        .catch(() => {});
+    } else {
+      showToast('Break complete — ready to focus again!', 'info');
+    }
+  }, [running, secondsLeft, preset, isCustom, customMins, subjectId, subjects, sessionNote, logFocusSession, showToast]);
 
   const applyPreset = (p: TimerPreset) => {
     setRunning(false);
