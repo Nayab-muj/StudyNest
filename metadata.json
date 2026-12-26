@@ -1,0 +1,6 @@
+{
+  "name": "StudyNest — Smart College Companion",
+  "description": "An all-in-one AI-powered college companion to manage classes, attendance, assignments, notes, exams, study planning, focus sessions, and StudyNest AI tutoring.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

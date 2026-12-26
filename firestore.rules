@@ -1,0 +1,409 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.get('email_verified', false) == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidListBounded(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    // Entity validation blueprints
+    function isValidUserProfile(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.displayName, 1, 100)
+        && isStringBounded(d.email, 0, 160)
+        && isStringBounded(d.college, 0, 140)
+        && isStringBounded(d.course, 0, 100)
+        && isStringBounded(d.semester, 0, 40)
+        && isStringBounded(d.academicYear, 0, 40)
+        && d.attendanceTarget is number && d.attendanceTarget >= 1 && d.attendanceTarget <= 100
+        && d.dailyStudyGoalMins is number && d.dailyStudyGoalMins >= 15 && d.dailyStudyGoalMins <= 720
+        && isStringBounded(d.studyStyle, 0, 80)
+        && isStringBounded(d.preferredTime, 0, 40)
+        && isStringBounded(d.goals, 0, 400)
+        && d.onboardingCompleted is bool
+        && isValidListBounded(d.hiddenWidgets, 12)
+        && (d.hiddenWidgets.size() == 0 || d.hiddenWidgets[0] is string)
+        && isValidListBounded(d.widgetOrder, 12)
+        && (d.widgetOrder.size() == 0 || d.widgetOrder[0] is string);
+    }
+
+    function isValidSubject(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.name, 1, 80)
+        && isStringBounded(d.code, 0, 24)
+        && isStringBounded(d.teacher, 0, 80)
+        && isStringBounded(d.semester, 0, 30)
+        && d.credits is number && d.credits >= 0 && d.credits <= 20
+        && isStringBounded(d.color, 1, 16)
+        && isStringBounded(d.icon, 0, 32)
+        && isStringBounded(d.description, 0, 400)
+        && d.totalClasses is number && d.totalClasses >= 0 && d.totalClasses <= 5000
+        && d.attendedClasses is number && d.attendedClasses >= 0 && d.attendedClasses <= 5000;
+    }
+
+    function isValidTimetableSlot(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.subjectName, 1, 80)
+        && d.dayOfWeek is number && d.dayOfWeek >= 0 && d.dayOfWeek <= 6
+        && isStringBounded(d.startTime, 1, 8)
+        && isStringBounded(d.endTime, 1, 8)
+        && isStringBounded(d.room, 0, 60)
+        && isStringBounded(d.teacher, 0, 80)
+        && d.type in ['lecture', 'lab', 'tutorial', 'seminar']
+        && isStringBounded(d.color, 1, 16);
+    }
+
+    function isValidAttendanceRecord(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 1, 128)
+        && isStringBounded(d.date, 4, 16)
+        && d.status in ['present', 'absent', 'cancelled']
+        && isStringBounded(d.note, 0, 240);
+    }
+
+    function isValidTask(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.title, 1, 140)
+        && isStringBounded(d.description, 0, 1000)
+        && d.kind in ['assignment', 'task', 'project']
+        && d.status in ['not_started', 'in_progress', 'completed']
+        && d.priority in ['low', 'medium', 'high', 'urgent']
+        && isStringBounded(d.dueDate, 0, 16)
+        && d.progress is number && d.progress >= 0 && d.progress <= 100
+        && isStringBounded(d.attachmentName, 0, 140);
+    }
+
+    function isValidNote(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.title, 1, 160)
+        && isStringBounded(d.content, 0, 40000)
+        && isValidListBounded(d.tags, 10)
+        && (d.tags.size() == 0 || d.tags[0] is string)
+        && d.pinned is bool
+        && d.favorite is bool
+        && d.archived is bool
+        && isValidListBounded(d.attachmentNames, 5)
+        && (d.attachmentNames.size() == 0 || d.attachmentNames[0] is string);
+    }
+
+    function isValidExam(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.title, 1, 120)
+        && d.examType in ['midterm', 'final', 'quiz', 'practical', 'viva']
+        && isStringBounded(d.date, 4, 16)
+        && isStringBounded(d.time, 0, 20)
+        && isStringBounded(d.room, 0, 60)
+        && isStringBounded(d.syllabus, 0, 1000)
+        && isValidListBounded(d.topics, 40)
+        && (d.topics.size() == 0 || d.topics[0] is map);
+    }
+
+    function isValidStudyPlan(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.subjectName, 0, 80)
+        && isStringBounded(d.title, 1, 140)
+        && isStringBounded(d.date, 4, 16)
+        && isStringBounded(d.startTime, 1, 10)
+        && d.durationMins is number && d.durationMins >= 5 && d.durationMins <= 480
+        && d.priority in ['low', 'medium', 'high', 'urgent']
+        && d.completed is bool
+        && d.source in ['manual', 'smart'];
+    }
+
+    function isValidFocusSession(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.subjectName, 0, 80)
+        && d.mode in ['pomodoro_25', 'deep_50', 'custom']
+        && d.durationMins is number && d.durationMins >= 1 && d.durationMins <= 240
+        && isStringBounded(d.date, 4, 16)
+        && isStringBounded(d.note, 0, 200);
+    }
+
+    function isValidFlashcard(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.front, 1, 500)
+        && isStringBounded(d.back, 1, 1500)
+        && d.mastery in ['new', 'learning', 'mastered'];
+    }
+
+    function isValidQuizAttempt(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.subjectId, 0, 128)
+        && isStringBounded(d.title, 1, 140)
+        && d.score is number && d.score >= 0 && d.score <= 100
+        && d.totalQuestions is number && d.totalQuestions >= 1 && d.totalQuestions <= 50
+        && d.correctAnswers is number && d.correctAnswers >= 0 && d.correctAnswers <= 50;
+    }
+
+    function isValidAIConversation(d, uid) {
+      return d.ownerId == uid
+        && isStringBounded(d.title, 1, 120)
+        && isStringBounded(d.subjectId, 0, 128)
+        && d.style in ['beginner', 'simple', 'detailed', 'exam_ready', 'step_by_step']
+        && isStringBounded(d.sourceTitle, 0, 160)
+        && isStringBounded(d.sourceText, 0, 30000);
+    }
+
+    function isValidAIMessage(d, uid) {
+      return d.ownerId == uid
+        && d.role in ['user', 'assistant']
+        && isStringBounded(d.content, 1, 20000)
+        && d.isSourceBased is bool
+        && isStringBounded(d.style, 0, 32);
+    }
+
+    // Private User Profile (PII strictly isolated to owner)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().keys().hasAll(['ownerId', 'displayName', 'email', 'college', 'course', 'semester', 'academicYear', 'attendanceTarget', 'dailyStudyGoalMins', 'studyStyle', 'preferredTime', 'goals', 'onboardingCompleted', 'hiddenWidgets', 'widgetOrder', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'displayName', 'email', 'college', 'course', 'semester', 'academicYear', 'attendanceTarget', 'dailyStudyGoalMins', 'studyStyle', 'preferredTime', 'goals', 'onboardingCompleted', 'hiddenWidgets', 'widgetOrder', 'createdAt', 'updatedAt'])
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isOwner(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'college', 'course', 'semester', 'academicYear', 'attendanceTarget', 'dailyStudyGoalMins', 'studyStyle', 'preferredTime', 'goals', 'onboardingCompleted', 'hiddenWidgets', 'widgetOrder', 'updatedAt']);
+      allow delete: if false;
+
+      match /subjects/{subjectId} {
+        allow get: if isValidId(uid) && isValidId(subjectId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(subjectId) && isOwner(uid)
+          && isValidSubject(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'name', 'code', 'teacher', 'semester', 'credits', 'color', 'icon', 'description', 'totalClasses', 'attendedClasses', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'name', 'code', 'teacher', 'semester', 'credits', 'color', 'icon', 'description', 'totalClasses', 'attendedClasses', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(subjectId) && isOwner(uid)
+          && isValidSubject(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'teacher', 'semester', 'credits', 'color', 'icon', 'description', 'totalClasses', 'attendedClasses', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(subjectId) && isOwner(uid);
+      }
+
+      match /timetable/{slotId} {
+        allow get: if isValidId(uid) && isValidId(slotId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(slotId) && isOwner(uid)
+          && isValidTimetableSlot(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'subjectName', 'dayOfWeek', 'startTime', 'endTime', 'room', 'teacher', 'type', 'color', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'subjectName', 'dayOfWeek', 'startTime', 'endTime', 'room', 'teacher', 'type', 'color', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(slotId) && isOwner(uid)
+          && isValidTimetableSlot(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'subjectName', 'dayOfWeek', 'startTime', 'endTime', 'room', 'teacher', 'type', 'color', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(slotId) && isOwner(uid);
+      }
+
+      match /attendance/{recordId} {
+        allow get: if isValidId(uid) && isValidId(recordId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(recordId) && isOwner(uid)
+          && isValidAttendanceRecord(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'date', 'status', 'note', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'date', 'status', 'note', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(recordId) && isOwner(uid);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(taskId) && isOwner(uid)
+          && isValidTask(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'title', 'description', 'kind', 'status', 'priority', 'dueDate', 'progress', 'attachmentName', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'title', 'description', 'kind', 'status', 'priority', 'dueDate', 'progress', 'attachmentName', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(taskId) && isOwner(uid)
+          && isValidTask(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'description', 'kind', 'status', 'priority', 'dueDate', 'progress', 'attachmentName', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(taskId) && isOwner(uid);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(uid) && isValidId(noteId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(noteId) && isOwner(uid)
+          && isValidNote(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'title', 'content', 'tags', 'pinned', 'favorite', 'archived', 'attachmentNames', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'title', 'content', 'tags', 'pinned', 'favorite', 'archived', 'attachmentNames', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(noteId) && isOwner(uid)
+          && isValidNote(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'content', 'tags', 'pinned', 'favorite', 'archived', 'attachmentNames', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(noteId) && isOwner(uid);
+      }
+
+      match /exams/{examId} {
+        allow get: if isValidId(uid) && isValidId(examId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(examId) && isOwner(uid)
+          && isValidExam(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'title', 'examType', 'date', 'time', 'room', 'syllabus', 'topics', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'title', 'examType', 'date', 'time', 'room', 'syllabus', 'topics', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(examId) && isOwner(uid)
+          && isValidExam(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['subjectId', 'title', 'examType', 'date', 'time', 'room', 'syllabus', 'topics', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(examId) && isOwner(uid);
+      }
+
+      match /studyPlans/{planId} {
+        allow get: if isValidId(uid) && isValidId(planId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(planId) && isOwner(uid)
+          && isValidStudyPlan(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'subjectName', 'title', 'date', 'startTime', 'durationMins', 'priority', 'completed', 'source', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'subjectName', 'title', 'date', 'startTime', 'durationMins', 'priority', 'completed', 'source', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(planId) && isOwner(uid)
+          && isValidStudyPlan(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'date', 'startTime', 'durationMins', 'priority', 'completed', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(planId) && isOwner(uid);
+      }
+
+      match /focusSessions/{sessionId} {
+        allow get: if isValidId(uid) && isValidId(sessionId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(sessionId) && isOwner(uid)
+          && isValidFocusSession(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'subjectName', 'mode', 'durationMins', 'date', 'note', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'subjectName', 'mode', 'durationMins', 'date', 'note', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(sessionId) && isOwner(uid);
+      }
+
+      match /flashcards/{cardId} {
+        allow get: if isValidId(uid) && isValidId(cardId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(cardId) && isOwner(uid)
+          && isValidFlashcard(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'front', 'back', 'mastery', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'front', 'back', 'mastery', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(cardId) && isOwner(uid)
+          && isValidFlashcard(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['front', 'back', 'mastery', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(cardId) && isOwner(uid);
+      }
+
+      match /quizzes/{quizId} {
+        allow get: if isValidId(uid) && isValidId(quizId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(quizId) && isOwner(uid)
+          && isValidQuizAttempt(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'subjectId', 'title', 'score', 'totalQuestions', 'correctAnswers', 'createdAt'])
+          && incoming().keys().hasOnly(['ownerId', 'subjectId', 'title', 'score', 'totalQuestions', 'correctAnswers', 'createdAt'])
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(quizId) && isOwner(uid);
+      }
+
+      match /aiConversations/{convId} {
+        allow get: if isValidId(uid) && isValidId(convId) && isOwner(uid);
+        allow list: if isOwner(uid);
+        allow create: if isValidId(uid) && isValidId(convId) && isOwner(uid)
+          && isValidAIConversation(incoming(), uid)
+          && incoming().keys().hasAll(['ownerId', 'title', 'subjectId', 'style', 'sourceTitle', 'sourceText', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['ownerId', 'title', 'subjectId', 'style', 'sourceTitle', 'sourceText', 'createdAt', 'updatedAt'])
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(convId) && isOwner(uid)
+          && isValidAIConversation(incoming(), uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subjectId', 'style', 'sourceTitle', 'sourceText', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidId(convId) && isOwner(uid);
+
+        match /messages/{msgId} {
+          allow get: if isValidId(uid) && isValidId(convId) && isValidId(msgId) && isOwner(uid);
+          allow list: if isOwner(uid);
+          allow create: if isValidId(uid) && isValidId(convId) && isValidId(msgId) && isOwner(uid)
+            && isValidAIMessage(incoming(), uid)
+            && incoming().keys().hasAll(['ownerId', 'role', 'content', 'isSourceBased', 'style', 'createdAt'])
+            && incoming().keys().hasOnly(['ownerId', 'role', 'content', 'isSourceBased', 'style', 'createdAt'])
+            && incoming().createdAt == request.time;
+          allow update: if false;
+          allow delete: if isValidId(uid) && isValidId(convId) && isValidId(msgId) && isOwner(uid);
+        }
+      }
+    }
+  }
+}

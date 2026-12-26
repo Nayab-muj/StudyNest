@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Student profile, academic settings, onboarding details, and dashboard preferences.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 160 },
+        "college": { "type": "string", "maxLength": 140 },
+        "course": { "type": "string", "maxLength": 100 },
+        "semester": { "type": "string", "maxLength": 40 },
+        "academicYear": { "type": "string", "maxLength": 40 },
+        "attendanceTarget": { "type": "number" },
+        "dailyStudyGoalMins": { "type": "number" },
+        "studyStyle": { "type": "string", "maxLength": 80 },
+        "preferredTime": { "type": "string", "maxLength": 40 },
+        "goals": { "type": "string", "maxLength": 400 },
+        "onboardingCompleted": { "type": "boolean" },
+        "hiddenWidgets": { "type": "array" },
+        "widgetOrder": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "attendanceTarget", "dailyStudyGoalMins", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "Academic subject workspace owned by a student.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "code": { "type": "string", "maxLength": 24 },
+        "teacher": { "type": "string", "maxLength": 80 },
+        "semester": { "type": "string", "maxLength": 30 },
+        "credits": { "type": "number" },
+        "color": { "type": "string", "maxLength": 16 },
+        "icon": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 400 },
+        "totalClasses": { "type": "number" },
+        "attendedClasses": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "color", "credits", "totalClasses", "attendedClasses", "createdAt", "updatedAt"]
+    },
+    "TimetableSlot": {
+      "title": "TimetableSlot",
+      "description": "Recurring weekly class schedule entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "dayOfWeek": { "type": "number" },
+        "startTime": { "type": "string", "maxLength": 8 },
+        "endTime": { "type": "string", "maxLength": 8 },
+        "room": { "type": "string", "maxLength": 60 },
+        "teacher": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["lecture", "lab", "tutorial", "seminar"] },
+        "color": { "type": "string", "maxLength": 16 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectId", "subjectName", "dayOfWeek", "startTime", "endTime", "type", "color", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Daily attendance entry for a subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 16 },
+        "status": { "type": "string", "enum": ["present", "absent", "cancelled"] },
+        "note": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subjectId", "date", "status", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Assignment or academic task.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "kind": { "type": "string", "enum": ["assignment", "task", "project"] },
+        "status": { "type": "string", "enum": ["not_started", "in_progress", "completed"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "dueDate": { "type": "string", "maxLength": 16 },
+        "progress": { "type": "number" },
+        "attachmentName": { "type": "string", "maxLength": 140 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "kind", "status", "priority", "progress", "createdAt", "updatedAt"]
+    },
+    "Note": {
+      "title": "Note",
+      "description": "Rich study note linked to a subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 40000 },
+        "tags": { "type": "array" },
+        "pinned": { "type": "boolean" },
+        "favorite": { "type": "boolean" },
+        "archived": { "type": "boolean" },
+        "attachmentNames": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "pinned", "favorite", "archived", "createdAt", "updatedAt"]
+    },
+    "Exam": {
+      "title": "Exam",
+      "description": "Exam entry with syllabus and topic preparation progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "examType": { "type": "string", "enum": ["midterm", "final", "quiz", "practical", "viva"] },
+        "date": { "type": "string", "maxLength": 16 },
+        "time": { "type": "string", "maxLength": 20 },
+        "room": { "type": "string", "maxLength": 60 },
+        "syllabus": { "type": "string", "maxLength": 1000 },
+        "topics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "examType", "date", "topics", "createdAt", "updatedAt"]
+    },
+    "StudyPlan": {
+      "title": "StudyPlan",
+      "description": "Scheduled study block.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "date": { "type": "string", "maxLength": 16 },
+        "startTime": { "type": "string", "maxLength": 10 },
+        "durationMins": { "type": "number" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "urgent"] },
+        "completed": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["manual", "smart"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "date", "startTime", "durationMins", "priority", "completed", "source", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Completed distraction-free focus session.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "subjectName": { "type": "string", "maxLength": 80 },
+        "mode": { "type": "string", "enum": ["pomodoro_25", "deep_50", "custom"] },
+        "durationMins": { "type": "number" },
+        "date": { "type": "string", "maxLength": 16 },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "mode", "durationMins", "date", "createdAt"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "Study flashcard tied to a subject.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "front": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "back": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "mastery": { "type": "string", "enum": ["new", "learning", "mastered"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "front", "back", "mastery", "createdAt", "updatedAt"]
+    },
+    "QuizAttempt": {
+      "title": "QuizAttempt",
+      "description": "Completed AI-generated or practice quiz attempt.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "score": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "correctAnswers": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "score", "totalQuestions", "correctAnswers", "createdAt"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "Saved StudyNest AI tutor conversation metadata.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subjectId": { "type": "string", "maxLength": 128 },
+        "style": { "type": "string", "enum": ["beginner", "simple", "detailed", "exam_ready", "step_by_step"] },
+        "sourceTitle": { "type": "string", "maxLength": 160 },
+        "sourceText": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "style", "createdAt", "updatedAt"]
+    },
+    "AIMessage": {
+      "title": "AIMessage",
+      "description": "Individual message inside a StudyNest AI conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "isSourceBased": { "type": "boolean" },
+        "style": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "content", "isSourceBased", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private student profile and academic settings."
+    },
+    "/users/{uid}/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "Student subject workspaces."
+    },
+    "/users/{uid}/timetable/{slotId}": {
+      "schema": { "$ref": "#/entities/TimetableSlot" },
+      "description": "Weekly timetable slots."
+    },
+    "/users/{uid}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Attendance log entries."
+    },
+    "/users/{uid}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Assignments and academic tasks."
+    },
+    "/users/{uid}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/Note" },
+      "description": "Rich study notes."
+    },
+    "/users/{uid}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/Exam" },
+      "description": "Exam schedules and topic trackers."
+    },
+    "/users/{uid}/studyPlans/{planId}": {
+      "schema": { "$ref": "#/entities/StudyPlan" },
+      "description": "Daily and weekly study blocks."
+    },
+    "/users/{uid}/focusSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Completed focus timer sessions."
+    },
+    "/users/{uid}/flashcards/{cardId}": {
+      "schema": { "$ref": "#/entities/Flashcard" },
+      "description": "Subject flashcards."
+    },
+    "/users/{uid}/quizzes/{quizId}": {
+      "schema": { "$ref": "#/entities/QuizAttempt" },
+      "description": "Saved practice quiz results."
+    },
+    "/users/{uid}/aiConversations/{convId}": {
+      "schema": { "$ref": "#/entities/AIConversation" },
+      "description": "StudyNest AI conversation threads."
+    },
+    "/users/{uid}/aiConversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/AIMessage" },
+      "description": "Messages inside an AI conversation thread."
+    }
+  }
+}
